@@ -1,12 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Connection, Repository } from 'typeorm';
 import { Row } from './entities/row.entity';
 import { Table } from './entities/table.entity'
+import { Project } from '../projects/entities/project.entity';
 import { masterTableReferences } from '../projects/publish-conditions';
 
 @Injectable()
 export class TablesRepository {
-  private readonly logger = new Logger(TablesRepository.name);
   private readonly table_repository: Repository<Table>;
   private readonly row_repository: Repository<Row>;
 
@@ -34,13 +34,34 @@ export class TablesRepository {
     });
   }
 
-  async getTableById(tableId: string): Promise<Table | null> {
+  async projectExists(projectId: string, orgId: string): Promise<boolean> {
+    const count = await this.connection.getRepository(Project).count({
+      where: { project_id: projectId, org_id: orgId },
+    });
+    return count > 0;
+  }
+
+  async getTableById(projectId: string, tableId: string): Promise<Table | null> {
     return this.table_repository.findOne({
       where: {
-        table_id: tableId, 
+        table_id: tableId,
+        project_id: projectId,
         status: 'active'
       }
     })
+  }
+
+  // Active table in the project whose trimmed name matches ignoring case, other than excludeTableId
+  async findActiveTableByName(projectId: string, name: string, excludeTableId?: string): Promise<Table | null> {
+    const query = this.table_repository
+      .createQueryBuilder('t')
+      .where('t.project_id = :projectId', { projectId })
+      .andWhere(`t.status = 'active'`)
+      .andWhere('LOWER(TRIM(t.name)) = LOWER(:name)', { name: name.trim() });
+    if (excludeTableId) {
+      query.andWhere('t.table_id <> :excludeTableId', { excludeTableId });
+    }
+    return query.getOne();
   }
 
   async updateTableName(tableId: string, newName: string): Promise<void> {
@@ -93,6 +114,21 @@ export class TablesRepository {
     })
   }
 
+  async getRowCountsForTables(tableIds: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (tableIds.length === 0) return counts;
+    const result: { table_id: string; count: number }[] = await this.row_repository
+      .createQueryBuilder('r')
+      .select('r.table_id', 'table_id')
+      .addSelect('COUNT(*)::int', 'count')
+      .where('r.table_id IN (:...tableIds)', { tableIds })
+      .andWhere(`r.status = 'active'`)
+      .groupBy('r.table_id')
+      .getRawMany();
+    result.forEach((row) => counts.set(row.table_id, Number(row.count)));
+    return counts;
+  }
+
   async getRowCountForTable(tableId: string): Promise<number> {
     return await this.row_repository.count({
       where: {
@@ -103,18 +139,10 @@ export class TablesRepository {
   }
 
   async isTableReferencedInMasterTable(projectId: string, tableId: string): Promise<boolean> {
-    try {
-      const rows: { columns: unknown; joins: unknown }[] = await this.connection.query(
-        `SELECT columns, joins FROM master_tables WHERE project_id = $1 AND status = 'active'`,
-        [projectId]
-      );
-      return rows.some((row) => masterTableReferences(row.columns, row.joins, tableId));
-    } catch (error) {
-      this.logger.error(`Query failed for master_tables: ${error}`);
-      if ((error as { code?: string }).code === '42P01') {
-        return false;
-      }
-      throw error;
-    }
+    const rows: { columns: unknown; joins: unknown }[] = await this.connection.query(
+      `SELECT columns, joins FROM master_tables WHERE project_id = $1 AND status = 'active'`,
+      [projectId]
+    );
+    return rows.some((row) => masterTableReferences(row.columns, row.joins, tableId));
   }
 }
