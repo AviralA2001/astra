@@ -3,8 +3,7 @@ export type ProjectStatus = 'draft' | 'published' | 'closed'
 export interface Project {
   project_id: string
   name: string
-  owner_id: string
-  org_id?: string
+  org_id: string
   status: ProjectStatus
   publish_conditions?: string[]
   created_at: string
@@ -22,17 +21,24 @@ export interface TableColumn {
   data_type: 'text' | 'number';
 }
 
+// Shape returned by table list, upload and rename (TableResponseDto)
 export interface Table {
   table_id: string;
-  project_id: string;
   name: string;
-  columns: TableColumn[];
+  column_count: number;
   row_count: number;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
 }
 
 export interface TableRow {
   row_id: string;
   data: Record<string, any>;
+}
+
+// Shape returned by table detail, column rename and re-upload (TableDetailResponseDto)
+export interface TableDetail {
+  table_id: string;
+  name: string;
+  columns: TableColumn[];
+  rows: TableRow[];
 }

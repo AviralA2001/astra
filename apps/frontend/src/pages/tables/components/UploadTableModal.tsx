@@ -1,10 +1,13 @@
 import React, { useState, useRef } from 'react';
+import { useModalA11y } from '../../../hooks/useModalA11y';
 
 interface UploadTableModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: (file: File) => void;
   isLoading?: boolean;
+  serverError?: string | null;
+  onClearServerError?: () => void;
 }
 
 export const UploadTableModal: React.FC<UploadTableModalProps> = ({
@@ -12,6 +15,8 @@ export const UploadTableModal: React.FC<UploadTableModalProps> = ({
   onClose,
   onConfirm,
   isLoading = false,
+  serverError,
+  onClearServerError,
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState('');
@@ -27,6 +32,7 @@ export const UploadTableModal: React.FC<UploadTableModalProps> = ({
       }
       setSelectedFile(file);
       setError('');
+      onClearServerError?.();
     }
   };
 
@@ -52,13 +58,22 @@ export const UploadTableModal: React.FC<UploadTableModalProps> = ({
     onClose();
   };
 
+  const { dialogRef, onOverlayClick } = useModalA11y<HTMLDivElement>(isOpen, handleClose, !isLoading);
+
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-content">
+    <div className="modal-overlay" onClick={onOverlayClick}>
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="upload-table-title"
+        ref={dialogRef}
+        tabIndex={-1}
+      >
         <div className="modal-header">
-          <h2 className="modal-title">Upload CSV Table</h2>
+          <h2 className="modal-title" id="upload-table-title">Upload CSV Table</h2>
         </div>
         <div className="modal-body">
           <div className="input-group">
@@ -76,7 +91,7 @@ export const UploadTableModal: React.FC<UploadTableModalProps> = ({
               </div>
             )}
           </div>
-          {error && <div className="error-message">{error}</div>}
+          {(error || serverError) && <div className="modal-error" role="alert">{error || serverError}</div>}
         </div>
         <div className="modal-footer">
           <button

@@ -163,13 +163,13 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 
 | Component | Class or file | Used by |
 | --- | --- | --- |
-| Button | `.btn` + variant | Modals, workspace Publish |
+| Button | `.btn` + variant | Modals, workspace Publish and Close Project |
 | Hand-rolled primary buttons | `.projects-new-button`, `.projects-empty-button`, `.upload-button`, `.upload-button-primary` | Project list, tables empty state |
 | Hand-rolled ghost buttons | `.back-button`, `.tab-menu-button`, `.add-tab-button`, `.rename-column-button` | Workspace header, tabs, grid header |
 | Input | `.input`, bare `input[type=text]` | Modals, title and tab inline edit |
 | Inline title input | `.workspace-title-input` | Workspace title, tab rename |
 | Modal (padded) | `.modal` | New project |
-| Modal (structured) | `.modal-content` + header/body/footer | Upload, rename column, delete |
+| Modal (structured) | `.modal-content` + header/body/footer | Upload, rename column, delete table, close project |
 | Legacy modal buttons | `.modal-button*` | Unused |
 | Status badge | `.status-badge` + `.status-*` | Project card, workspace header |
 | Badge | `.badge-*` | Unused |
@@ -187,10 +187,10 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 ### Button
 
 - **Variants:** `btn-primary`, `btn-secondary`, `btn-ghost`, `btn-destructive`. Sizes: default (36px), `btn-sm` (32px, `--text-sm`), `btn-lg` (40px, `--text-lg`).
-- **States:** default, hover, disabled (opacity 0.5, `cursor: not-allowed`). Primary hover uses `--color-brand-hover`. Destructive hover is `#b91c1c`. Secondary hover fills `--color-bg-subtle` and darkens the border to `--color-text-secondary`.
+- **States:** default, hover, disabled (opacity 0.5, `cursor: not-allowed`). A control that must stay focusable while blocked (so its reason can be read) uses `aria-disabled="true"` instead of `disabled`, gets the same look (`.btn[aria-disabled="true"]`), no secondary hover change, and ignores clicks. Primary hover uses `--color-brand-hover`. Destructive hover is `#b91c1c`. Secondary hover fills `--color-bg-subtle` and darkens the border to `--color-text-secondary`.
 - **Props:** label, variant, size, disabled, type.
 - **Usage rules:** One primary action per dialog. Cancel is secondary. Delete is destructive. Labels are verbs: "Create Project", "Upload". Every button on a screen uses `.btn` plus a variant. Icon-only buttons carry an `aria-label`.
-- **As built:** The project list "+ New Project" and "Create your first project", and the tables empty-state "Upload CSV", are hand-rolled classes that copy `btn-primary` with literal values. `.upload-button-primary` is 12px 24px padding, taller than a default button. Text on `btn-secondary` is `--color-text-secondary`, which makes the Cancel label and the disabled Publish label secondary text.
+- **As built:** The project list "+ New Project" and "Create your first project", and the tables empty-state "Upload CSV", are hand-rolled classes that copy `btn-primary` with literal values. `.upload-button-primary` is 12px 24px padding, taller than a default button. Text on `btn-secondary` is `--color-text-secondary`, which makes the Cancel label and the blocked Publish label secondary text. The blocked workspace Publish uses `aria-disabled`; it is the only control that does.
 
 ### Input
 
@@ -205,7 +205,7 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 - **Variants:** workspace title, table tab label.
 - **States:** display, editing.
 - **Usage rules:** Display text is clickable. Editing shows `.workspace-title-input` with autofocus. Enter or blur saves. Escape restores the previous value. A blank trimmed value closes the field and keeps the previous value without a request.
-- **As built:** The workspace title is an `<h1>` with `onClick` and is not reachable by keyboard. The tab label is a `<button>`; Enter on the active tab opens the field. A failed title save reverts silently with no message. A failed tab save shows the tables error banner.
+- **As built:** The workspace title is an `<h1>` with `onClick` and is not reachable by keyboard. The tab label is a `<button>`; Enter on the active tab opens the field. A failed title save reverts and shows the server's message in the workspace error banner. A failed tab save shows the server's message in the tables error banner.
 
 ### Combobox
 
@@ -223,8 +223,9 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 - **As built:**
   - Only the new-project modal closes on overlay click, and only while its input has focus does Escape close it. Upload, rename column, and delete ignore overlay clicks and Escape.
   - Rename column does not submit on Enter.
-  - No modal sets `role="dialog"`, `aria-modal`, or traps focus.
-  - On a failed request every modal stays open and the error goes to the page banner behind the overlay, where it cannot be read. `modal-error` is never rendered.
+  - Only the close project dialog sets `role="dialog"`, `aria-modal`, and `aria-labelledby`, and it focuses Cancel on open. No modal traps focus. The close project dialog ignores overlay clicks and Escape.
+  - On a failed request, upload, re-upload, rename column, delete table, and close project stay open and show the server's message word for word inside the modal, in `.error-message` with `role="alert"`, falling back to a "Failed to …" sentence. They use `.error-message`, not `modal-error`; `modal-error` is never rendered. This is operator question Q11, built 2026-11-26 and pending operator confirmation.
+  - The new project modal still sends a failed create to the page banner behind the overlay.
 
 ### Badge
 
@@ -240,7 +241,7 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 - **States:** hidden, visible.
 - **Props:** lines of text.
 - **Usage rules:** Shown on hover and on keyboard focus. One line per unmet condition. Not used for errors that already have an `error-banner`. The control it describes references it with `aria-describedby`.
-- **As built:** The tooltip shows on `:hover` and `:focus-within` of the wrapper. The only control it describes is a disabled button, which cannot take focus, so keyboard and screen-reader users never see it. There is no `aria-describedby`.
+- **As built:** Matches. The tooltip shows on `:hover` and `:focus-within` of the wrapper. The blocked Publish it describes uses `aria-disabled` and stays focusable, and references the tooltip (`id="publish-conditions"`) with `aria-describedby`.
 
 ### Toggle
 
@@ -319,7 +320,7 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 - **States:** visible, absent.
 - **Props:** message.
 - **Usage rules:** Background `--color-error-light`, text `--color-error`, border `--color-error`. Say what failed in one sentence. A page banner stays until the next successful action of the same kind.
-- **As built:** `TablesPage.css` redefines `.error-banner` with a `--color-error-light` border, so every page banner (tables and workspace) renders with no visible border. The project list uses its own `.projects-error`. `.error-message` and `.modal-error` contain `margin: -var(--spacing-md)`, which is invalid CSS and is dropped. No banner is dismissible and none uses `role="alert"`.
+- **As built:** `TablesPage.css` redefines `.error-banner` with a `--color-error-light` border, so every page banner (tables and workspace) renders with no visible border. The project list uses its own `.projects-error`. `.error-message` and `.modal-error` contain `margin: -var(--spacing-md)`, which is invalid CSS and is dropped. No banner is dismissible and none uses `role="alert"`. Page banners and in-modal errors show the server's `message` when the API sends one (`api/errors.ts`).
 
 ### Success banner
 
@@ -334,7 +335,7 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 - **States:** rows present. Empty and loading are the tables page states, not grid states.
 - **Props:** columns, rows, page size.
 - **Usage rules:** Read-only. Sort, filter, and resize are on. Default page size is 50, with 20 and 100 available. Header and row height 40px. Header fill `--color-bg-subtle`, header text secondary at 600. Column headers show the column name and a 12px pencil icon button that opens rename. Do not add cell editing here.
-- **As built:** The custom `headerComponent` replaces AG Grid's header and does not call the sort or menu params it receives. Clicking a header does not sort, and no sort arrow or filter menu icon is shown. Sort and filter are configured on the columns but have no control on screen. The pencil has only a `title`, no `aria-label`, and an amber hover fill (`rgba(217, 119, 6, 0.1)`) outside the palette. Columns are keyed by name, so two columns with the same name would collide.
+- **As built:** The custom `headerComponent` replaces AG Grid's header and does not call the sort or menu params it receives. Clicking a header does not sort, and no sort arrow or filter menu icon is shown. Sort and filter are configured on the columns but have no control on screen. The pencil has only a `title`, no `aria-label`, and an amber hover fill (`rgba(217, 119, 6, 0.1)`) outside the palette. Columns are keyed by name. Column names are unique within a table (case-insensitive, enforced by the server), so keys do not collide.
 
 ## Patterns
 
@@ -342,9 +343,9 @@ Inventory of what exists in code. "Used by" lists the live screens. "Unused" mea
 
 Project list is a page heading plus one primary button, then either loading, an error banner, an empty state, or a grid of cards. Container: 32px padding, max width 1400px, centered. Grid: `repeat(auto-fill, minmax(300px, 1fr))`.
 
-The workspace is a header (back, editable title, status badge, Publish), a breadcrumb, a dark sidebar, and a main pane. Sidebar items are Master Table, Tables, Users, and Audit. Only Tables has a designed body in this document. Users and Audit are a heading and the sentence "coming soon" until a feature spec exists. Master Table behavior is [NQ-P3](features/nq-p3-master-table/spec.md). Its layout is that feature's UX spec.
+The workspace is a header (back, editable title, status badge, Close Project, Publish), a breadcrumb, a dark sidebar, and a main pane. Sidebar items are Master Table, Tables, Users, and Audit. Only Tables has a designed body in this document. Users and Audit are a heading and the sentence "coming soon" until a feature spec exists. Master Table behavior is [NQ-P3](features/nq-p3-master-table/spec.md). Its layout is that feature's UX spec.
 
-Workspace layout as built: full-viewport flex column. Header 56px, surface, bottom border, 32px side padding. A page `error-banner` for publish failures sits between the header and the breadcrumb. Breadcrumb row 12px × 32px. Below, a flex row: sidebar 240px and a scrolling main pane with no padding. The "coming soon" panels are bare `<h2>` and `<p>` with no padding or section styling.
+Workspace layout as built: full-viewport flex column. Header 56px, surface, bottom border, 32px side padding. A page `error-banner` for publish, unpublish, and title-rename failures sits between the header and the breadcrumb. Breadcrumb row 12px × 32px. Below, a flex row: sidebar 240px and a scrolling main pane with no padding. The "coming soon" panels are bare `<h2>` and `<p>` with no padding or section styling.
 
 ### Dialog for a name
 
@@ -352,7 +353,7 @@ One text field, Cancel, and a primary confirm. Enter submits. Escape or overlay 
 
 ### Confirm destructive
 
-Structured modal. Body names the object in a sentence, then "This action cannot be undone." Cancel and a destructive confirm. A blocked delete shows the reason in `error-message` and disables confirm. Used by Delete table.
+Structured modal. Body names the object in a sentence, then "This action cannot be undone." Cancel and a destructive confirm. A blocked delete shows the reason in `error-message` and disables confirm. A refusal from the server shows its message in `error-message` inside the modal, and the modal stays open. Used by Delete table and Close project ("Close Project" confirm; its body states the consequence instead of "cannot be undone").
 
 ### File upload
 
@@ -364,7 +365,7 @@ One tab per table. The active tab is selected. The tab label is edited in place 
 
 ### Data refresh
 
-Writes wait for the server, then update local state. There is no optimistic update. Publish and unpublish reload the project after success.
+Writes wait for the server, then update local state. There is no optimistic update. Publish, unpublish, and close reload the project after success.
 
 ## Inconsistencies in the code
 

@@ -1,4 +1,5 @@
 import { Project } from '@forma/shared';
+import { throwApiError } from './errors';
 
 const API_URL = 'http://localhost:3001';
 
@@ -9,19 +10,19 @@ export const projectsApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
     });
-    if (!response.ok) throw new Error('Failed to create project');
+    if (!response.ok) await throwApiError(response, 'Failed to create project');
     return response.json();
   },
 
   async getProjects(): Promise<Project[]> {
     const response = await fetch(`${API_URL}/projects`);
-    if (!response.ok) throw new Error('Failed to fetch projects');
+    if (!response.ok) await throwApiError(response, 'Failed to fetch projects');
     return response.json();
   },
 
   async getProject(id: string): Promise<Project> {
     const response = await fetch(`${API_URL}/projects/${id}`);
-    if (!response.ok) throw new Error('Failed to fetch project');
+    if (!response.ok) await throwApiError(response, 'Failed to fetch project');
     return response.json();
   },
 
@@ -31,7 +32,7 @@ export const projectsApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
     });
-    if (!response.ok) throw new Error('Failed to update project');
+    if (!response.ok) await throwApiError(response, 'Failed to update project');
     return response.json();
   },
 
@@ -39,7 +40,7 @@ export const projectsApi = {
     const response = await fetch(`${API_URL}/projects/${id}`, {
       method: 'DELETE',
     });
-    if (!response.ok) throw new Error('Failed to delete project');
+    if (!response.ok) await throwApiError(response, 'Failed to delete project');
   },
 
   async publishProject(id: string): Promise<Project> {
@@ -50,14 +51,13 @@ export const projectsApi = {
     return this.postProjectAction(id, 'unpublish');
   },
 
-  async postProjectAction(id: string, action: 'publish' | 'unpublish'): Promise<Project> {
+  async closeProject(id: string): Promise<Project> {
+    return this.postProjectAction(id, 'close');
+  },
+
+  async postProjectAction(id: string, action: 'publish' | 'unpublish' | 'close'): Promise<Project> {
     const response = await fetch(`${API_URL}/projects/${id}/${action}`, { method: 'POST' });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      const error = new Error(body.message || `Failed to ${action} project`) as Error & { conditions?: string[] };
-      error.conditions = body.conditions;
-      throw error;
-    }
+    if (!response.ok) await throwApiError(response, `Failed to ${action} project`);
     return response.json();
   },
 };

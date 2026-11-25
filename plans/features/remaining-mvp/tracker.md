@@ -80,17 +80,28 @@ Specs, architecture, and design were re-derived from the code at `dc0c69c` by @o
 Operator decisions: Q1 → the migrations were missed in phase 0; they are fixed here, not in NQ-P3. Q4 → deferred. Q7 → yes, names are unique. Q2, Q3, Q5, Q6, Q8 to Q14 remain open; follow-ups that depend on them are not in this round.
 
 - [x] SPEC-001 — Record the decisions: migration ownership, the uniqueness rule, and Q4 deferred (@os-pm). Done 2026-11-26: tables/spec.md "Name uniqueness" (FR-TBL-001 to 005, AC-TBL-001 to 005) and remaining-mvp FR-NQPLAN-011 / AC-NQPLAN-010. The rule has been sent to @os-dev.
-- [ ] TASK-006 — Migrations for `master_tables`, `master_rows`, `project_users`, `user_row_access` (resolves BLK-001) (@os-dev)
-- [ ] TASK-007 — DEV-001: Publish state after a rename (@os-dev)
-- [ ] TASK-008 — DEV-002: Publish tooltip reachable by keyboard (@os-dev)
-- [ ] TASK-009 — DEV-003: show the server's delete-refusal message (@os-dev)
-- [ ] TASK-010 — DEV-004: Close project control in the UI (@os-dev)
-- [ ] TASK-011 — DEV-005: lifecycle changes and the access update run in one transaction (@os-dev)
-- [ ] TASK-012 — 400, not 500, on malformed CSV, bad ids, or a missing project (@os-dev)
-- [ ] TASK-013 — Table endpoints check org and project ownership (@os-dev)
-- [ ] TASK-014 — The table list and rename return `row_count` (@os-dev)
-- [ ] TASK-015 — Enforce unique table and column names (after SPEC-001) (@os-dev)
-- [ ] REV-001 — Check the migrations against architecture.md and update the doc (@os-architect)
+- [x] TASK-006 — Migrations for `master_tables`, `master_rows`, `project_users`, `user_row_access` (resolves BLK-001) (@os-dev). `1713000000003-CreateMasterAndAccess.ts`; the 42P01 fallback is removed. The operator committed part of this in 45de04d and 32fe20e.
+- [x] TASK-007 — DEV-001: Publish state after a rename (@os-dev). PATCH returns `publish_conditions`.
+- [x] TASK-008 — DEV-002: Publish tooltip reachable by keyboard (@os-dev). `aria-disabled` and `aria-describedby`.
+- [x] TASK-009 — DEV-003: show the server's delete-refusal message (@os-dev). `api/errors.ts`; modal errors show inside the modal.
+- [x] TASK-010 — DEV-004: Close project control in the UI (@os-dev). `CloseProjectModal.tsx`.
+- [x] TASK-011 — DEV-005: lifecycle changes and the access update run in one transaction (@os-dev). Row lock on the project.
+- [x] TASK-012 — 400, not 500, on malformed CSV, bad ids, or a missing project (@os-dev). `ParseUUIDPipe`; a missing project is 404.
+- [x] TASK-013 — Table endpoints check org and project ownership (@os-dev)
+- [x] TASK-014 — The table list and rename return `row_count` (@os-dev). Shared types are split into `Table` and `TableDetail`; `owner_id` is removed.
+- [x] TASK-015 — Enforce unique table and column names (after SPEC-001) (@os-dev). Checked in app code only; whether to add a DB unique index is with @os-architect.
+- [x] REV-001 — Check the migrations against architecture.md and update the doc (@os-architect). Verdict: 0003 is correct but incomplete, and changes are required. Recorded as ADR-009 (unique index for table names; row lock for column names) and ADR-010 (`master_rows.input_data` now). R13 blocks the NQ-P3 build until TASK-016 lands.
+- [x] TASK-016 — Migration `1713000000004-MasterRowInputAndTableNameIndex.ts`: `master_rows.input_data`, dedupe existing table names, and add unique index `uq_tables_project_active_name`. Map 23505 to 409. Column rename and re-upload take a row lock (@os-dev). Backend `tsc` and `nest build` pass. Not yet run against a database. Resolves R13.
+- [x] SPEC-002 — Sync the specs and UX docs to the fixes: the Close control and in-modal errors (@os-pm, @os-ux). Done. **The approved remaining-mvp spec.md scope changed: Close was added to the UI and taken out of Out of Scope, so the operator must re-review.** Q8 (transactions) and Q11 (in-modal errors) are built, pending operator confirmation.
+- [x] TASK-017 — Follow-ups from the SPEC-002 review (@os-dev). Done: the new `hooks/useModalA11y.ts` covers four modals, the duplicate `.modal-error` rule is merged, and `isReferenced` is removed. Backend `tsc` (re-run by @os-tpm, exit 0), `nest build` and the frontend build pass. The work covered:
+  - make re-upload and upload inserts transactional;
+  - give the close dialog Escape, overlay click, a dialog role and a focus trap;
+  - use the `modal-error` class;
+  - clear the stale upload error;
+  - clear the rename banner;
+  - fix the dead `isReferenced` prop.
+
+Verification: shared `tsc`, backend `tsc --noEmit` (re-run by @os-tpm, exit 0) and `nest build` pass; the frontend `react-scripts build` compiles. Tests are waived. One TS error remains in `TableDetail.tsx:96` (ag-grid `paginationPageSizeSelector`); it existed before this round. The builds rewrote the tracked build outputs (Q3 is still open).
 
 ### Open questions for the operator
 

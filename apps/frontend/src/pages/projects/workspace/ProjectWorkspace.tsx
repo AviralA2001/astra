@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Project } from '@forma/shared';
 import { projectsApi } from '../../../api/projects';
+import { errorMessage } from '../../../api/errors';
 import { TablesPage } from '../../tables';
+import { CloseProjectModal } from '../components/CloseProjectModal';
 import './ProjectWorkspace.css';
 
 export const ProjectWorkspace: React.FC = () => {
@@ -16,7 +18,9 @@ export const ProjectWorkspace: React.FC = () => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionPending, setActionPending] = useState<'publish' | 'unpublish' | null>(null);
+  const [actionPending, setActionPending] = useState<'publish' | 'unpublish' | 'close' | null>(null);
+  const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
 
   const loadProject = useCallback(async () => {
     try {
@@ -26,7 +30,7 @@ export const ProjectWorkspace: React.FC = () => {
       setEditedName(data.name);
       setError(null);
     } catch (err) {
-      setError('Failed to load project');
+      setError(errorMessage(err, 'Failed to load project'));
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -55,9 +59,11 @@ export const ProjectWorkspace: React.FC = () => {
     try {
       const updated = await projectsApi.updateProject(project.project_id, editedName);
       setProject(updated);
+      setActionError(null);
       setIsEditingName(false);
     } catch (err) {
       console.error(err);
+      setActionError(errorMessage(err, 'Failed to update project'));
       setEditedName(project?.name || '');
       setIsEditingName(false);
     }
@@ -79,6 +85,22 @@ export const ProjectWorkspace: React.FC = () => {
     }
   };
 
+  const handleCloseProject = async () => {
+    if (!project) return;
+    try {
+      setActionPending('close');
+      setCloseError(null);
+      await projectsApi.closeProject(project.project_id);
+      setIsCloseModalOpen(false);
+      await loadProject();
+    } catch (err) {
+      setCloseError(errorMessage(err, 'Failed to close project'));
+      console.error(err);
+    } finally {
+      setActionPending(null);
+    }
+  };
+
   if (isLoading) {
     return <div className="workspace"><p>Loading...</p></div>;
   }
@@ -91,6 +113,10 @@ export const ProjectWorkspace: React.FC = () => {
       </div>
     );
   }
+
+  // Publish stays focusable while blocked (aria-disabled) so keyboard users can reach the tooltip.
+  const publishBlocked =
+    project.status === 'draft' && !!project.publish_conditions && project.publish_conditions.length > 0;
 
   return (
     <div className="workspace">
@@ -131,36 +157,50 @@ export const ProjectWorkspace: React.FC = () => {
           </span>
         </div>
         {project.status !== 'closed' && (
-          <div className="publish-action">
+          <div className="workspace-header-actions">
             <button
-              className={`btn ${
-                project.status === 'published'
-                  ? 'btn-destructive'
-                  : project.publish_conditions && project.publish_conditions.length > 0
-                    ? 'btn-secondary'
-                    : 'btn-primary'
-              }`}
-              disabled={
-                actionPending !== null ||
-                (project.status === 'draft' && !!project.publish_conditions && project.publish_conditions.length > 0)
-              }
-              onClick={() => handleLifecycle(project.status === 'published' ? 'unpublish' : 'publish')}
+              className="btn btn-secondary"
+              disabled={actionPending !== null}
+              onClick={() => {
+                setCloseError(null);
+                setIsCloseModalOpen(true);
+              }}
             >
-              {actionPending === 'publish'
-                ? 'Publishing...'
-                : actionPending === 'unpublish'
-                  ? 'Unpublishing...'
-                  : project.status === 'published'
-                    ? 'Unpublish'
-                    : 'Publish'}
+              Close Project
             </button>
-            {project.status === 'draft' && project.publish_conditions && project.publish_conditions.length > 0 && (
-              <div className="publish-tooltip" role="tooltip">
-                {project.publish_conditions.map((condition) => (
-                  <p key={condition}>{condition}</p>
-                ))}
-              </div>
-            )}
+            <div className="publish-action">
+              <button
+                className={`btn ${
+                  project.status === 'published'
+                    ? 'btn-destructive'
+                    : publishBlocked
+                      ? 'btn-secondary'
+                      : 'btn-primary'
+                }`}
+                disabled={actionPending !== null}
+                aria-disabled={publishBlocked || undefined}
+                aria-describedby={publishBlocked ? 'publish-conditions' : undefined}
+                onClick={() => {
+                  if (publishBlocked) return;
+                  handleLifecycle(project.status === 'published' ? 'unpublish' : 'publish');
+                }}
+              >
+                {actionPending === 'publish'
+                  ? 'Publishing...'
+                  : actionPending === 'unpublish'
+                    ? 'Unpublishing...'
+                    : project.status === 'published'
+                      ? 'Unpublish'
+                      : 'Publish'}
+              </button>
+              {publishBlocked && (
+                <div className="publish-tooltip" role="tooltip" id="publish-conditions">
+                  {project.publish_conditions!.map((condition) => (
+                    <p key={condition}>{condition}</p>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -228,6 +268,18 @@ export const ProjectWorkspace: React.FC = () => {
           </div>
         </main>
       </div>
+
+      <CloseProjectModal
+        isOpen={isCloseModalOpen}
+        onClose={() => {
+          setCloseError(null);
+          setIsCloseModalOpen(false);
+        }}
+        onConfirm={handleCloseProject}
+        projectName={project.name}
+        isLoading={actionPending === 'close'}
+        serverError={closeError}
+      />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useModalA11y } from '../../../hooks/useModalA11y';
 
 interface RenameColumnModalProps {
   isOpen: boolean;
@@ -6,6 +7,7 @@ interface RenameColumnModalProps {
   onConfirm: (newName: string) => void;
   currentName: string;
   isLoading?: boolean;
+  serverError?: string | null;
 }
 
 export const RenameColumnModal: React.FC<RenameColumnModalProps> = ({
@@ -14,6 +16,7 @@ export const RenameColumnModal: React.FC<RenameColumnModalProps> = ({
   onConfirm,
   currentName,
   isLoading = false,
+  serverError,
 }) => {
   const [newName, setNewName] = useState(currentName);
   const [error, setError] = useState('');
@@ -40,13 +43,22 @@ export const RenameColumnModal: React.FC<RenameColumnModalProps> = ({
     onClose();
   };
 
+  const { dialogRef, onOverlayClick } = useModalA11y<HTMLDivElement>(isOpen, handleClose, !isLoading);
+
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-content">
+    <div className="modal-overlay" onClick={onOverlayClick}>
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rename-column-title"
+        ref={dialogRef}
+        tabIndex={-1}
+      >
         <div className="modal-header">
-          <h2 className="modal-title">Rename Column</h2>
+          <h2 className="modal-title" id="rename-column-title">Rename Column</h2>
         </div>
         <div className="modal-body">
           <div className="input-group">
@@ -61,7 +73,7 @@ export const RenameColumnModal: React.FC<RenameColumnModalProps> = ({
               autoFocus
             />
           </div>
-          {error && <div className="error-message">{error}</div>}
+          {(error || serverError) && <div className="modal-error" role="alert">{error || serverError}</div>}
         </div>
         <div className="modal-footer">
           <button

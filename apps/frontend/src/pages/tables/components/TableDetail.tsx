@@ -2,7 +2,7 @@ import React from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import 'ag-grid-community/styles/ag-grid.css';
 import 'ag-grid-community/styles/ag-theme-alpine.css';
-import { TableDetailResponse } from '../../api/tables';
+import { TableDetailResponse } from '../../../api/tables';
 import './TableDetail.css';
 
 interface TableDetailProps {

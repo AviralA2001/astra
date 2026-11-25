@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Connection, Repository } from 'typeorm';
+import { Connection, EntityManager, Repository } from 'typeorm';
 import { Row } from './entities/row.entity';
 import { Table } from './entities/table.entity'
 import { Project } from '../projects/entities/project.entity';
@@ -15,13 +15,14 @@ export class TablesRepository {
     this.row_repository = this.connection.getRepository(Row)
   }
 
-  async createTable(projectId: string, name: string, columns: any[]): Promise<Table> {
-    const table = this.table_repository.create({
+  async createTable(projectId: string, name: string, columns: any[], manager?: EntityManager): Promise<Table> {
+    const repository = this.tables(manager);
+    const table = repository.create({
       project_id: projectId,
       name,
       columns,
     })
-    return this.table_repository.save(table);
+    return repository.save(table);
   }
 
   async getTablesByProjectId(projectId: string): Promise<Table[]> {
@@ -51,6 +52,18 @@ export class TablesRepository {
     })
   }
 
+  async transaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return this.connection.transaction(work);
+  }
+
+  // Loads the active table with SELECT ... FOR UPDATE so column changes serialise (ADR-009)
+  async getTableByIdForUpdate(projectId: string, tableId: string, manager: EntityManager): Promise<Table | null> {
+    return manager.getRepository(Table).findOne({
+      where: { table_id: tableId, project_id: projectId, status: 'active' },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
   // Active table in the project whose trimmed name matches ignoring case, other than excludeTableId
   async findActiveTableByName(projectId: string, name: string, excludeTableId?: string): Promise<Table | null> {
     const query = this.table_repository
@@ -71,8 +84,8 @@ export class TablesRepository {
     );
   }
 
-  async updateTableColumns(tableId: string, columns: any[]): Promise<void> {
-    await this.table_repository.update(
+  async updateTableColumns(tableId: string, columns: any[], manager?: EntityManager): Promise<void> {
+    await this.tables(manager).update(
       { table_id: tableId },
       { columns: columns, updated_at: new Date() }
     );
@@ -86,11 +99,11 @@ export class TablesRepository {
     await this.deleteTableRows(tableId);  
   }
 
-  async insertTableRows(tableId: string, rows: {data: Record<string, any>}[]): Promise<void> {
+  async insertTableRows(tableId: string, rows: {data: Record<string, any>}[], manager?: EntityManager): Promise<void> {
     if (rows.length === 0) return;
 
     for (const row of rows) {
-      await this.row_repository.save({
+      await this.rows(manager).save({
         table_id: tableId,
         data: row.data,
         status: 'active',
@@ -98,15 +111,15 @@ export class TablesRepository {
     }
   }
 
-  async deleteTableRows(tableId: string): Promise<void> {
-    await this.row_repository.update(
+  async deleteTableRows(tableId: string, manager?: EntityManager): Promise<void> {
+    await this.rows(manager).update(
       { table_id: tableId },
       { status: 'deleted', updated_at: new Date() }
     );
   }
 
-  async getTableRows(tableId: string): Promise<Row[]> {
-    return await this.row_repository.find({
+  async getTableRows(tableId: string, manager?: EntityManager): Promise<Row[]> {
+    return await this.rows(manager).find({
       where: {
         table_id: tableId,
         status: 'active'
@@ -129,8 +142,8 @@ export class TablesRepository {
     return counts;
   }
 
-  async getRowCountForTable(tableId: string): Promise<number> {
-    return await this.row_repository.count({
+  async getRowCountForTable(tableId: string, manager?: EntityManager): Promise<number> {
+    return await this.rows(manager).count({
       where: {
         table_id: tableId,
         status: 'active'
@@ -144,5 +157,13 @@ export class TablesRepository {
       [projectId]
     );
     return rows.some((row) => masterTableReferences(row.columns, row.joins, tableId));
+  }
+
+  private tables(manager?: EntityManager): Repository<Table> {
+    return manager ? manager.getRepository(Table) : this.table_repository;
+  }
+
+  private rows(manager?: EntityManager): Repository<Row> {
+    return manager ? manager.getRepository(Row) : this.row_repository;
   }
 }

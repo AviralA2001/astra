@@ -7,6 +7,7 @@ import { TableDetail } from './components/TableDetail';
 import { UploadTableModal } from './components/UploadTableModal';
 import { RenameColumnModal } from './components/RenameColumnModal';
 import { DeleteTableModal } from './components/DeleteTableModal';
+import { errorMessage } from '../../api/errors';
 import './TablesPage.css';
 
 interface TablesPageProps {
@@ -23,6 +24,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
   const [isReupload, setIsReupload] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Modal states
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -69,7 +71,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
       setTables(data);
       setError(null);
     } catch (err) {
-      setError('Failed to load tables');
+      setError(errorMessage(err, 'Failed to load tables'));
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -97,7 +99,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
       const tableData = await tablesApi.getTableDetail(getCurrentProjectId()!, tableId);
       setSelectedTable(tableData);
     } catch (err) {
-      setError('Failed to load table details');
+      setError(errorMessage(err, 'Failed to load table details'));
       console.error(err);
     }
   }, [getCurrentProjectId]);
@@ -112,11 +114,12 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
   const handleUploadTable = async (file: File) => {
     try {
       setUploadingTable(true);
+      setModalError(null);
       const newTable = await tablesApi.uploadTable(getCurrentProjectId()!, file);
       setTables([newTable, ...tables]);
       setIsUploadModalOpen(false);
     } catch (err) {
-      setError('Failed to upload table');
+      setModalError(errorMessage(err, 'Failed to upload table'));
       console.error(err);
     } finally {
       setUploadingTable(false);
@@ -145,6 +148,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
     }
     try {
       await tablesApi.renameTable(getCurrentProjectId()!, tableId, nextName);
+      setError(null);
       setTables(tables.map(table =>
         table.table_id === tableId
           ? { ...table, name: nextName }
@@ -154,7 +158,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
         setSelectedTable({ ...selectedTable, name: nextName });
       }
     } catch (err) {
-      setError('Failed to rename table');
+      setError(errorMessage(err, 'Failed to rename table'));
       console.error(err);
     }
   };
@@ -162,6 +166,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
   const handleRenameColumn = async (newName: string) => {
     try {
       setRenamingColumn(true);
+      setModalError(null);
       const updatedTable = await tablesApi.renameColumn(getCurrentProjectId()!, currentTableId, currentColumnId, newName);
 
       // Update selected table
@@ -169,7 +174,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
 
       setIsRenameColumnModalOpen(false);
     } catch (err) {
-      setError('Failed to rename column');
+      setModalError(errorMessage(err, 'Failed to rename column'));
       console.error(err);
     } finally {
       setRenamingColumn(false);
@@ -179,6 +184,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
   const handleDeleteTable = async () => {
     try {
       setDeletingTable(true);
+      setModalError(null);
       await tablesApi.deleteTable(getCurrentProjectId()!, currentTableId);
 
       // Remove from tables list
@@ -191,7 +197,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
 
       setIsDeleteModalOpen(false);
     } catch (err) {
-      setError('Failed to delete table');
+      setModalError(errorMessage(err, 'Failed to delete table'));
       console.error(err);
     } finally {
       setDeletingTable(false);
@@ -201,6 +207,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
   const handleReuploadTable = async (file: File) => {
     try {
       setUploadingTable(true);
+      setModalError(null);
       const updatedTable = await tablesApi.reuploadTable(getCurrentProjectId()!, currentTableId, file);
 
       // Update the table in the list
@@ -219,7 +226,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
 
       setIsUploadModalOpen(false);
     } catch (err) {
-      setError('Failed to reupload table');
+      setModalError(errorMessage(err, 'Failed to reupload table'));
       console.error(err);
     } finally {
       setUploadingTable(false);
@@ -230,18 +237,21 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
     setCurrentTableId(selectedTable!.table_id);
     setCurrentColumnId(columnId);
     setCurrentColumnName(columnName);
+    setModalError(null);
     setIsRenameColumnModalOpen(true);
   };
 
   const openDeleteModal = (tableId: string, tableName: string) => {
     setCurrentTableId(tableId);
     setCurrentTableName(tableName);
+    setModalError(null);
     setIsDeleteModalOpen(true);
   };
 
   const openReuploadModal = (tableId: string) => {
     setIsReupload(true);
     setCurrentTableId(tableId);
+    setModalError(null);
     setIsUploadModalOpen(true);
   };
 
@@ -389,6 +399,7 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
                 <button
                   className="add-tab-button"
                   onClick={() => {
+                    setModalError(null);
                     setIsUploadModalOpen(true);
                     setIsReupload(false);
                   }}
@@ -417,26 +428,38 @@ export const TablesPage: React.FC<TablesPageProps> = ({ project: propProject }) 
       {/* Modals */}
       <UploadTableModal
         isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
+        onClose={() => {
+          setModalError(null);
+          setIsUploadModalOpen(false);
+        }}
         onConfirm={isReupload ? handleReuploadTable : handleUploadTable}
         isLoading={uploadingTable}
+        serverError={modalError}
+        onClearServerError={() => setModalError(null)}
       />
 
       <RenameColumnModal
         isOpen={isRenameColumnModalOpen}
-        onClose={() => setIsRenameColumnModalOpen(false)}
+        onClose={() => {
+          setModalError(null);
+          setIsRenameColumnModalOpen(false);
+        }}
         onConfirm={handleRenameColumn}
         currentName={currentColumnName}
         isLoading={renamingColumn}
+        serverError={modalError}
       />
 
       <DeleteTableModal
         isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
+        onClose={() => {
+          setModalError(null);
+          setIsDeleteModalOpen(false);
+        }}
         onConfirm={handleDeleteTable}
         tableName={currentTableName}
-        isReferenced={false} // TODO: Check if table is referenced in master table
         isLoading={deletingTable}
+        serverError={modalError}
       />
     </div>
   );

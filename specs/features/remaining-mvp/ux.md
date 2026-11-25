@@ -131,17 +131,17 @@ None on the card.
 - `error-banner`
 - Table tabs pattern, with Rename removed from the menu
 
-## As built (reverse-engineered 2026-11-21)
+## As built (reverse-engineered 2026-11-21, updated 2026-11-26 after the fix round)
 
-This section records how the code differs from the approved design above. It does not change the design.
+This section records how the code differs from the approved design above. It does not change the design. The 2026-11-26 fix round (tracker TASK-007 to TASK-010) closed the gaps listed here on 2026-11-21.
 
 | Area | Status | Detail |
 | --- | --- | --- |
 | Publish / Unpublish control | Built | Variants, labels, pending labels, and hide-on-closed match. Unmet lines come from `project.publish_conditions` in server order. |
-| Publish tooltip, keyboard | Not implemented | The tooltip shows on wrapper `:hover` and `:focus-within`, but the disabled button cannot take focus, so keyboard and screen-reader users never reach it. No `aria-describedby`. |
-| Publish state after rename | Bug | `PATCH /projects/:id` returns the project without `publish_conditions`. After a title rename the header treats conditions as met, renders `btn-primary`, and enables Publish on a draft project until reload. The server still refuses publish. |
-| Publish error | Built | Server `message` shows in `error-banner` between header and breadcrumb. Renders with no visible border (design system inconsistency #3). |
-| Close | Not on screen, by design | The close API exists. There is no Close control, as this spec states. A closed project shows the Closed badge and no action. |
-| Tab rename in place | Built | Click on the active tab label, or Enter while it is focused, opens the input. Rename is gone from the menu. `RenameTableModal.tsx` remains as dead code. |
-| Delete refusal copy | Not implemented | `api/tables.ts` throws a fixed "Failed to delete table" and discards the server message, so "Cannot delete table that is referenced in master table" never shows. The banner renders behind the open delete modal. `DeleteTableModal` `isReferenced` is hard-coded `false`. |
+| Publish tooltip, keyboard | Built | A blocked Publish uses `aria-disabled="true"` instead of `disabled`, so it stays in the tab order. Click does nothing. `aria-describedby="publish-conditions"` points at the tooltip, which opens on wrapper `:hover` and `:focus-within`. `.btn[aria-disabled="true"]` gets the disabled look. During a request the button is truly `disabled`. |
+| Publish state after rename | Built | `PATCH /projects/:id` returns `publish_conditions`, so Publish stays blocked after a title rename. |
+| Publish error | Built | Server `message` shows in `error-banner` between header and breadcrumb. Renders with no visible border (design system inconsistency #3). A failed title rename now uses the same banner with the server message. |
+| Close | Built, beyond this design | Added in the fix round (TASK-010, DEV-004). A secondary Close Project button sits left of Publish / Unpublish in `draft` and `published`, and opens `CloseProjectModal`. See [projects ux](../projects/ux.md) for the dialog. This design said "There is no Close control"; that line is superseded by what was built, pending operator review of this spec. |
+| Tab rename in place | Built | Click on the active tab label, or Enter while it is focused, opens the input. Rename is gone from the menu. A rejected rename (for example the 409 duplicate-name message) shows the server message in the banner. `RenameTableModal.tsx` remains as dead code. |
+| Delete refusal copy | Built, different place | "Cannot delete table that is referenced in master table" shows word for word **inside the open delete modal** (`error-message`, `role="alert"`), not in `error-banner` as the Components table above says. The modal stays open and the tab stays. This follows operator question Q11, built and pending operator confirmation. `DeleteTableModal` `isReferenced` is still hard-coded `false`, so Delete is never disabled up front. |
 | Project list Closed badge | Built | `status-closed` renders like draft. |

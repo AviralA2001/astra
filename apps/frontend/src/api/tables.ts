@@ -1,21 +1,10 @@
-import { TableColumn, TableRow } from '@forma/shared';
+import { Table, TableDetail } from '@forma/shared';
+import { throwApiError } from './errors';
 
 const API_URL = 'http://localhost:3001';
 
-export interface TableResponse {
-  table_id: string;
-  name: string;
-  column_count: number;
-  row_count: number;
-  created_at: Date;
-}
-
-export interface TableDetailResponse {
-  table_id: string;
-  name: string;
-  columns: TableColumn[];
-  rows: TableRow[];
-}
+export type TableResponse = Table;
+export type TableDetailResponse = TableDetail;
 
 export const tablesApi = {
   async uploadTable(projectId: string, file: File): Promise<TableResponse> {
@@ -26,19 +15,19 @@ export const tablesApi = {
       method: 'POST',
       body: formData,
     });
-    if (!response.ok) throw new Error('Failed to upload table');
+    if (!response.ok) await throwApiError(response, 'Failed to upload table');
     return response.json();
   },
 
   async getTables(projectId: string): Promise<TableResponse[]> {
     const response = await fetch(`${API_URL}/projects/${projectId}/tables`);
-    if (!response.ok) throw new Error('Failed to fetch tables');
+    if (!response.ok) await throwApiError(response, 'Failed to fetch tables');
     return response.json();
   },
 
   async getTableDetail(projectId: string, tableId: string): Promise<TableDetailResponse> {
     const response = await fetch(`${API_URL}/projects/${projectId}/tables/${tableId}`);
-    if (!response.ok) throw new Error('Failed to fetch table detail');
+    if (!response.ok) await throwApiError(response, 'Failed to fetch table detail');
     return response.json();
   },
 
@@ -48,7 +37,7 @@ export const tablesApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ new_name: newName }),
     });
-    if (!response.ok) throw new Error('Failed to rename table');
+    if (!response.ok) await throwApiError(response, 'Failed to rename table');
     return response.json();
   },
 
@@ -63,7 +52,7 @@ export const tablesApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ new_name: newName }),
     });
-    if (!response.ok) throw new Error('Failed to rename column');
+    if (!response.ok) await throwApiError(response, 'Failed to rename column');
     return response.json();
   },
 
@@ -71,7 +60,7 @@ export const tablesApi = {
     const response = await fetch(`${API_URL}/projects/${projectId}/tables/${tableId}`, {
       method: 'DELETE',
     });
-    if (!response.ok) throw new Error('Failed to delete table');
+    if (!response.ok) await throwApiError(response, 'Failed to delete table');
   },
 
   async reuploadTable(projectId: string, tableId: string, file: File): Promise<TableDetailResponse> {
@@ -82,7 +71,7 @@ export const tablesApi = {
       method: 'POST',
       body: formData,
     });
-    if (!response.ok) throw new Error('Failed to reupload table');
+    if (!response.ok) await throwApiError(response, 'Failed to reupload table');
     return response.json();
   },
 };

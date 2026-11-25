@@ -5,8 +5,9 @@
 > **Feature spec:** [spec.md](spec.md)
 > **Status:** Draft
 > **Reverse-engineered:** 2026-11-21 from `apps/frontend/src/pages/tables/`
+> **Updated:** 2026-11-26 after the remaining-mvp fix round (in-modal server errors, 409 name-conflict messages)
 
-This spec records what the code renders today. Rows marked **Gap** differ from the design system or the feature spec. In-place tab rename and the delete guard copy are designed in [remaining-mvp ux.md](../remaining-mvp/ux.md); the tab rename is built, the delete guard copy is not (see Delete modal).
+This spec records what the code renders today. Rows marked **Gap** differ from the design system or the feature spec. In-place tab rename and the delete guard copy are designed in [remaining-mvp ux.md](../remaining-mvp/ux.md); both are built; the delete guard copy shows inside the delete modal (see Delete modal).
 
 ## Screens
 
@@ -31,16 +32,19 @@ flowchart TD
   empty -->|Upload CSV| upload[Upload modal]
   tabs -->|+| upload
   upload -->|success| tabs
+  upload -->|server rejects| upload
   tabs -->|click other tab| tabs
   tabs -->|click active tab label or Enter| rename[Inline tab rename]
   rename -->|Enter, blur, Escape| tabs
   tabs -->|⋮ > Reupload| reupload[Upload modal in re-upload mode]
   reupload -->|success| tabs
   tabs -->|⋮ > Delete| del[Delete modal]
+  del -->|server rejects| del
   del -->|success, tables remain| tabs
   del -->|success, last table| empty
   tabs -->|column pencil| rencol[Rename column modal]
   rencol -->|success| tabs
+  rencol -->|server rejects| rencol
 ```
 
 ## Screen: Tables section
@@ -53,7 +57,7 @@ Fills the workspace main pane with no padding. Error banner on top when set. The
 
 | Component | Type | Label | State | Behaviour |
 | --- | --- | --- | --- | --- |
-| Error banner | `.error-banner` | One of the failure strings below | visible, absent | Stays until the next successful table load. Not dismissible. **Gap:** rendered with no visible border (see design system #3) |
+| Error banner | `.error-banner` | Server message, else one of the fallback strings below | visible, absent | Stays until the next successful table load. Not dismissible. **Gap:** rendered with no visible border (see design system #3) |
 | Loading | `.loading-state` | Loading tables... | visible during list fetch | — |
 | Empty heading | `.empty-state-content h2` | No tables yet | static | — |
 | Empty body | `p`, secondary | Upload your first CSV file to get started with reference data. | static | — |
@@ -70,7 +74,7 @@ Fills the workspace main pane with no padding. Error banner on top when set. The
 
 - **Empty:** Zero active tables after a successful load.
 - **Loading:** "Loading tables..." while the list loads. **Gap:** switching tabs has no loading state; the click shows no feedback and the previous tab stays highlighted with its grid until the new detail arrives. Two quick clicks can resolve out of order and leave the first-clicked table selected.
-- **Error:** Banner with one of: "Failed to load tables", "Failed to load table details", "Failed to upload table", "Failed to rename table", "Failed to rename column", "Failed to delete table", "Failed to reupload table". **Gap:** server messages are discarded by `api/tables.ts`, so the admin never sees the reason (for example a header-only CSV, or a delete blocked by the master table). **Gap:** a failed list load shows the banner and the empty state together.
+- **Error:** The banner is used only for the list load, the detail load, and inline tab rename. It shows the server's message when there is one, else "Failed to load tables", "Failed to load table details", or "Failed to rename table". A rejected tab rename shows, for example, `A table named "{name}" already exists in this project` (409) or "Name cannot be blank" (400). Upload, re-upload, column rename, and delete errors show inside their modal instead (see below). **Gap:** a failed list load shows the banner and the empty state together.
 - **Success:** Tabs with the selected table's grid.
 
 ### Interactions
@@ -96,7 +100,7 @@ Structured `.modal-content`, 400px max. Header "Upload CSV Table". Body: file in
 | Title | `.modal-title` | Upload CSV Table | static | **Gap:** same title in re-upload mode; nothing tells the admin which table is being replaced or that its rows and column ids will be replaced |
 | File | `input[type=file].input`, `accept=".csv"` | — | default, disabled while uploading | Non-`.csv` pick shows the error and clears the selection. **Gap:** no visible label |
 | Selected | `.text-sm.text-success` | Selected: {name} | visible when a file is chosen | — |
-| Error | `.error-message` | Only CSV files are supported / Please select a CSV file | visible | — |
+| Error | `.error-message`, `role="alert"` | Only CSV files are supported / Please select a CSV file, or the server's message | visible | A client-side message takes precedence over the server message |
 | Cancel | `btn btn-secondary` | Cancel | default, disabled while uploading | Clears and closes |
 | Upload | `btn btn-primary` | Upload / Uploading... | disabled until a file is chosen, disabled while uploading | Sends upload or re-upload |
 
@@ -104,7 +108,7 @@ Structured `.modal-content`, 400px max. Header "Upload CSV Table". Body: file in
 
 - **Empty:** No file chosen; Upload disabled.
 - **Loading:** Controls disabled; "Uploading...".
-- **Error:** Client-side CSV check inline. **Gap:** server failure goes to the page banner behind the overlay; the modal stays open with the file cleared.
+- **Error:** Client-side CSV check inline. A server failure shows its message word for word in the same slot, and the modal stays open with the file cleared. Examples: 409 `A table named "{name}" already exists in this project` (upload only; re-upload keeps the name and is not checked), 400 `Malformed CSV: {parser message}`, "CSV must have at least one row of data", "CSV file is empty". Fallback: "Failed to upload table" or "Failed to reupload table". **Gap:** the server message stays visible after the admin picks a new valid file, until Upload is pressed again or the modal is closed.
 - **Success:** Modal closes. New upload adds a tab. Re-upload refreshes the grid.
 
 ### Interactions
@@ -113,7 +117,7 @@ Structured `.modal-content`, 400px max. Header "Upload CSV Table". Body: file in
 
 ### Validation
 
-Extension `.csv`, case-insensitive. Header and row rules are server-side only.
+Extension `.csv`, case-insensitive. Header and row rules, and the table-name check, are server-side only. Duplicate headers are never rejected; they get `_1`, `_2` suffixes (case-insensitive).
 
 ## Screen: Rename column modal
 
@@ -126,7 +130,7 @@ Structured modal. Header "Rename Column". Body: label "Column Name" and input. F
 | Component | Type | Label | State | Behaviour |
 | --- | --- | --- | --- | --- |
 | Name | `input.input#column-name` with `input-label` | Column Name | prefilled, focus, disabled while renaming | — |
-| Error | `.error-message` | Column name cannot be empty | visible | — |
+| Error | `.error-message`, `role="alert"` | Column name cannot be empty, or the server's message | visible | Client message takes precedence |
 | Cancel | `btn btn-secondary` | Cancel | — | Closes |
 | Rename | `btn btn-primary` | Rename / Renaming... | disabled when blank or renaming | Sends rename |
 
@@ -134,7 +138,7 @@ Structured modal. Header "Rename Column". Body: label "Column Name" and input. F
 
 - **Empty:** Prefilled with the current name.
 - **Loading:** "Renaming...", controls disabled.
-- **Error:** Blank disables Rename. **Gap:** server failure goes to the page banner behind the overlay.
+- **Error:** Blank disables Rename. A server failure shows its message inside the modal and the modal stays open, for example 409 `A column named "{name}" already exists in this table`. Fallback: "Failed to rename column".
 - **Success:** Modal closes; grid header updates.
 
 ### Interactions
@@ -143,7 +147,7 @@ Structured modal. Header "Rename Column". Body: label "Column Name" and input. F
 
 ### Validation
 
-Trimmed non-empty. No duplicate-name check, although NQ-P3 formulas reference columns by name.
+Trimmed non-empty on the client. The server trims, then rejects a name matching another column of the table, ignoring case (409). Renaming a column to its own name in a different case is allowed.
 
 ## Screen: Delete table modal
 
@@ -156,13 +160,14 @@ Structured modal. Header "Delete Table". Body: 'Are you sure you want to delete 
 | Component | Type | Label | State | Behaviour |
 | --- | --- | --- | --- | --- |
 | Referenced notice | `.error-message` | This table is referenced in the master table and cannot be deleted. | visible when `isReferenced` | **Gap:** `isReferenced` is hard-coded `false`; never shown |
-| Cancel | `btn btn-secondary` | Cancel | — | Closes |
+| Server error | `.error-message`, `role="alert"` | Server message, else "Failed to delete table" | visible after a rejected delete | — |
+| Cancel | `btn btn-secondary` | Cancel | — | Closes and clears the error |
 | Delete | `btn btn-destructive` | Delete / Deleting... | disabled while deleting or when referenced | Sends delete |
 
 ### States
 
 - **Loading:** "Deleting...", controls disabled.
-- **Error:** **Gap:** a server rejection (including the FR-NQPLAN-009 "Cannot delete table that is referenced in master table") shows only "Failed to delete table" on the page banner behind the overlay. The remaining-mvp UX copy is not implemented.
+- **Error:** A server rejection shows its message inside the modal, word for word. For FR-NQPLAN-009 that is "Cannot delete table that is referenced in master table". The modal stays open and the tab stays.
 - **Success:** Modal closes; tab removed; first remaining tab selected, or the empty state.
 
 ### Interactions
@@ -176,13 +181,13 @@ None.
 ## Design System References
 
 - Tabs, Menu, Inline edit, Data grid, Modal (structured), Input, Button, Empty state, Loading state, Error banner
-- Patterns: Table tabs, File upload, Dialog for a name, Confirm destructive, Data refresh
+- Patterns: Table tabs, File upload, Dialog for a name, Confirm destructive, Data refresh, In-modal server error
 
 ## Open UX questions
 
 1. Should the upload modal say "Replace {table}" in re-upload mode and warn that column ids change (which breaks master table references)?
 2. Should a new upload become the selected tab?
-3. Should modal errors stay inside the modal, and should server messages (CSV rejection reasons, delete-blocked reason) be shown verbatim?
+3. ~~Should modal errors stay inside the modal, and should server messages be shown verbatim?~~ **Built 2026-11-26 (tracker TASK-009, operator Q11):** yes, inside the modal, word for word. Pending operator confirmation.
 4. Should the grid's sort and filter controls be restored in the custom header, or should the pencil move into the column menu?
-5. Should column rename reject duplicate names now that formulas reference columns by name?
+5. ~~Should column rename reject duplicate names now that formulas reference columns by name?~~ **Decided and built 2026-11-26:** yes (tables spec FR-TBL-002, 409).
 6. How should the tab strip behave with many tables: scroll, wrap, or overflow menu?
