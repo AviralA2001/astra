@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Connection, Repository } from 'typeorm';
+import { Connection, EntityManager, Repository } from 'typeorm';
 import { Project } from './entities/project.entity';
 
 @Injectable()
@@ -26,9 +26,16 @@ export class ProjectsRepository {
     });
   }
 
-  async findOne(projectId: string, orgId: string): Promise<Project | null> {
-    return this.repository.findOne({
+  async findOne(projectId: string, orgId: string, manager?: EntityManager): Promise<Project | null> {
+    return this.repo(manager).findOne({
       where: { project_id: projectId, org_id: orgId },
+    });
+  }
+
+  async findOneForUpdate(projectId: string, orgId: string, manager: EntityManager): Promise<Project | null> {
+    return manager.getRepository(Project).findOne({
+      where: { project_id: projectId, org_id: orgId },
+      lock: { mode: 'pessimistic_write' },
     });
   }
 
@@ -43,10 +50,11 @@ export class ProjectsRepository {
   async updateStatus(
     projectId: string,
     orgId: string,
-    status: Project['status']
+    status: Project['status'],
+    manager?: EntityManager
   ): Promise<Project> {
-    await this.repository.update({ project_id: projectId, org_id: orgId }, { status });
-    return this.findOne(projectId, orgId);
+    await this.repo(manager).update({ project_id: projectId, org_id: orgId }, { status });
+    return this.findOne(projectId, orgId, manager);
   }
 
   async delete(projectId: string, orgId: string): Promise<void> {
@@ -54,5 +62,9 @@ export class ProjectsRepository {
       project_id: projectId,
       org_id: orgId,
     });
+  }
+
+  private repo(manager?: EntityManager): Repository<Project> {
+    return manager ? manager.getRepository(Project) : this.repository;
   }
 }

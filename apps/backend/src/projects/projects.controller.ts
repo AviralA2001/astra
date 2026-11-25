@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ProjectsService } from './projects.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -23,36 +23,36 @@ export class ProjectsController {
   }
 
   @Post(':id/publish')
-  async publishProject(@CurrentUser() user: any, @Param('id') projectId: string): Promise<ProjectResponseDto> {
+  async publishProject(@CurrentUser() user: any, @Param('id', ParseUUIDPipe) projectId: string): Promise<ProjectResponseDto> {
     return this.projectsService.publishProject(projectId, user.org_id);
   }
 
   @Post(':id/unpublish')
-  async unpublishProject(@CurrentUser() user: any, @Param('id') projectId: string): Promise<ProjectResponseDto> {
+  async unpublishProject(@CurrentUser() user: any, @Param('id', ParseUUIDPipe) projectId: string): Promise<ProjectResponseDto> {
     return this.projectsService.unpublishProject(projectId, user.org_id);
   }
 
   @Post(':id/close')
-  async closeProject(@CurrentUser() user: any, @Param('id') projectId: string): Promise<ProjectResponseDto> {
+  async closeProject(@CurrentUser() user: any, @Param('id', ParseUUIDPipe) projectId: string): Promise<ProjectResponseDto> {
     return this.projectsService.closeProject(projectId, user.org_id);
   }
 
   @Get(':id')
-  async getProject(@CurrentUser() user: any, @Param('id') projectId: string): Promise<ProjectResponseDto> {
+  async getProject(@CurrentUser() user: any, @Param('id', ParseUUIDPipe) projectId: string): Promise<ProjectResponseDto> {
     return this.projectsService.getProject(projectId, user.org_id);
   }
 
   @Patch(':id')
   async updateProject(
     @CurrentUser() user: any,
-    @Param('id') projectId: string,
+    @Param('id', ParseUUIDPipe) projectId: string,
     @Body() dto: UpdateProjectDto
   ): Promise<ProjectResponseDto> {
     return this.projectsService.updateProject(projectId, user.org_id, dto);
   }
 
   @Delete(':id')
-  async deleteProject(@CurrentUser() user: any, @Param('id') projectId: string): Promise<void> {
+  async deleteProject(@CurrentUser() user: any, @Param('id', ParseUUIDPipe) projectId: string): Promise<void> {
     return this.projectsService.deleteProject(projectId, user.org_id, );
   }
 }

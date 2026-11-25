@@ -130,3 +130,18 @@ None on the card.
 - Title input pattern already used by the workspace name
 - `error-banner`
 - Table tabs pattern, with Rename removed from the menu
+
+## As built (reverse-engineered 2026-11-21)
+
+This section records how the code differs from the approved design above. It does not change the design.
+
+| Area | Status | Detail |
+| --- | --- | --- |
+| Publish / Unpublish control | Built | Variants, labels, pending labels, and hide-on-closed match. Unmet lines come from `project.publish_conditions` in server order. |
+| Publish tooltip, keyboard | Not implemented | The tooltip shows on wrapper `:hover` and `:focus-within`, but the disabled button cannot take focus, so keyboard and screen-reader users never reach it. No `aria-describedby`. |
+| Publish state after rename | Bug | `PATCH /projects/:id` returns the project without `publish_conditions`. After a title rename the header treats conditions as met, renders `btn-primary`, and enables Publish on a draft project until reload. The server still refuses publish. |
+| Publish error | Built | Server `message` shows in `error-banner` between header and breadcrumb. Renders with no visible border (design system inconsistency #3). |
+| Close | Not on screen, by design | The close API exists. There is no Close control, as this spec states. A closed project shows the Closed badge and no action. |
+| Tab rename in place | Built | Click on the active tab label, or Enter while it is focused, opens the input. Rename is gone from the menu. `RenameTableModal.tsx` remains as dead code. |
+| Delete refusal copy | Not implemented | `api/tables.ts` throws a fixed "Failed to delete table" and discards the server message, so "Cannot delete table that is referenced in master table" never shows. The banner renders behind the open delete modal. `DeleteTableModal` `isReferenced` is hard-coded `false`. |
+| Project list Closed badge | Built | `status-closed` renders like draft. |
